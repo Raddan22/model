@@ -1,0 +1,24 @@
+@startuml use-case-diagram
+left to right direction
+skinparam packageStyle rectangle
+
+actor "Member" as M
+actor "Coach" as C
+
+rectangle "FitSession" {
+  usecase "Browse Sessions" as UC1
+  usecase "Book Session" as UC2
+  usecase "Cancel Booking" as UC3
+  usecase "Publish Session" as UC4
+}
+
+actor "Notification\nService" as NS <<system>>
+
+M -- UC1
+M -- UC2
+M -- UC3
+C -- UC4
+
+UC2 -- NS
+UC3 -- NS
+@enduml
