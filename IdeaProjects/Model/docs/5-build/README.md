@@ -1,45 +1,33 @@
-# Lab 5 — Build and check
+# Lab 5: Vertical Slice Implementation — UC2 ("Book Session")
 
-## What was built
+## 1. Огляд реалізації
+У межах 5-ї лабораторної роботи реалізовано робочий вертикальний зріз сценарію **UC2: Book Session** для системи управління фітнес-тренуваннями **FitSession**. Реалізація базується виключно на стандартній бібліотеці Python 3.12 (`http.server`, `sqlite3`, `json`, `unittest`) без сторонніх залежностей.
 
-_TODO: one sentence — which use case, from where to where (for example: from an API call down to the database)._
+### Відповідність попереднім моделям (Трасування)
+* **C4 (Container / Component):**
+  * `src/api.py` — HTTP-адаптер (`ThreadingHTTPServer`), що обробляє REST-запити (`POST /bookings`, `GET /bookings/{id}`) та транслює доменні винятки у відповідні HTTP-статуси (`201`, `400`, `404`, `409`).
+  * `src/bookings.py` — шар бізнес-логіки та доменних правил: перевірка існування сутностей, контроль місткості сесії (`capacity`), запобігання дублюванню активних бронювань (розширення `4a`) та керування таблицею переходів станів (`TRANSITIONS`).
+  * `src/db.py` — шар персистентності (SQLite), що ініціалізує схему БД, забезпечує цілісність зовнішніх ключів (`PRAGMA foreign_keys = ON`) та виконує початкове заповнення тестовими даними.
+* **ERD (Схема даних):**
+  * Реалізовано таблиці `members`, `coaches`, `sessions`, `bookings` та `outbox`.
+  * Унікальний частковий індекс `one_active_booking ON bookings(member_id, session_id) WHERE status IN ('Requested', 'Confirmed')` на рівні БД дублює захист від повторного бронювання тієї самої сесії.
+* **State Machine (Стан-машина `Booking`):**
+  * Дозволені переходи зафіксовані у словнику `TRANSITIONS`:
+    * `Requested` + `confirm` -> `Confirmed`
+    * `Requested` + `cancel` -> `Cancelled`
+    * `Confirmed` + `cancel` -> `Cancelled`
+    * `Confirmed` + `complete` -> `Completed`
+  * Усі інші комбінації `(state, event)` відхиляються винятком `NotAllowed`.
+* **ADR-001 (Transactional Outbox):**
+  * Створення запису в таблиці `bookings` та публікація доменної події `BookingConfirmed` у таблицю `outbox` виконуються атомарно в межах однієї транзакції SQLite (`with conn:`).
 
-| File | What it is | Model it follows |
-|---|---|---|
-| `src/…` | _TODO_ | _TODO: which diagram or table of Labs 1–4_ |
-| `tests/…` | _TODO_ | _TODO_ |
+---
 
-## How to run it
+## 2. Інструкція із запуску та тестування
 
-_TODO: what must be installed (language and version). Then the exact commands, each in its own block._
+### Вимоги
+* Python 3.12+ (перевірено на Python 3.12.10)
 
-```bash
-echo "TODO: the command that starts your program"
-```
-
-```bash
-echo "TODO: the command that runs your tests"
-```
-
-_TODO: one example of a request and its answer — the main success scenario; and one that is refused._
-
-## The state machine in the code
-
-_TODO: the file and the name of the ONE place where the transitions are decided, and that piece of code (5–15 lines)._
-
-## Code against the models
-
-Each row compares one thing in the models with the code. **Convergence** — the code is as designed.
-**Divergence** — the code has something the models do not. **Absence** — the models have something the code does not.
-Every difference has a decision: fix the code, fix the model, or accept it with a reason.
-
-| # | In the models | In the code | Verdict | Decision |
-|---|---|---|---|---|
-| 1 | _TODO_ | _TODO_ | _TODO_ | _TODO_ |
-| 2 | | | | |
-| 3 | | | | |
-| 4 | | | | |
-| 5 | | | | |
-| 6 | | | | |
-
-**What the comparison showed.** _TODO: two or three sentences._
+### Запуск модульних тестів стан-машини
+```powershell
+python -m unittest discover -s tests -v

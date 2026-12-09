@@ -1,34 +1,33 @@
 # Lab 4 — Architecture
 
-The model is one text file: [workspace.dsl](workspace.dsl) (Structurizr DSL). Both pictures below are **views of that
-one model**, exported from it.
-
 ## System context view
 
-![System context view](context.svg)
+![System Context View](context.svg)
 
 ## Container view
 
-![Container view](containers.svg)
+![Container View](containers.svg)
+
+## Containers
 
 | Container | Technology | What it is responsible for |
-|---|---|---|
-| **Web App** | _TODO_ | _TODO_ |
-| **API** | _TODO_ | _TODO_ |
-| **Database** | _TODO_ | _TODO_ |
+| :--- | :--- | :--- |
+| Web App | HTML, JavaScript | Browser UI for members and coaches; no business rules |
+| API | Python | Business rules, booking checks, booking state transitions, and REST API |
+| Database | SQLite | Persists members, coaches, sessions, bookings, and queued outbox notifications |
 
-## ADR-001 — TODO: the decision, as one short sentence
+## ADR-001: Store notifications in outbox before sending
 
-**Status:** accepted
+Status: accepted
 
-**Context.** _TODO: the situation that makes a decision necessary, and what makes it hard. Refer to your models:
-a use case step, an extension, a business rule._
+Context. When a member books a session or cancels a booking, the system needs to notify through `Notification Service` (extension 6a of `Book Session`). Because an external notification service can be slow or temporarily unavailable, calling it synchronously during the booking request could delay or fail the booking.
 
-**Decision.** _TODO: what you decided, in the active voice: "The API …"._
+Decision. The `API` writes the notification record into the `outbox` table inside the same database transaction as the `Booking` change, rather than waiting on `Notification Service` during the HTTP request. A background worker or retry job reads pending items from `outbox` and sends them.
 
-**Consequences.**
+Consequences.
+- Bookings are not lost or rejected when `Notification Service` is temporarily down.
+- API responses remain fast because they do not block on external network calls.
+- Adds the `outbox` table and a retry/delivery mechanism to operate and monitor.
+- If a delivery attempt succeeds right before a crash prior to marking the record processed, a duplicate notification may be sent.
 
-- ✓ _TODO: what becomes easier or safer_
-- ✗ _TODO: what becomes harder — every real decision has a price_
-
-**Alternatives that were rejected.** _TODO (optional): what else you considered, and why not._
+Alternatives that were rejected. Calling `Notification Service` synchronously inside the booking request is simpler, but makes booking creation depend directly on external service availability and latency. Using a separate message broker container adds extra infrastructure to run and monitor for a small single-gym system.
